@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Repositório de Arquivos - Login</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <div class="login-box">
+            <div class="login-header">
+                <img src="{{ url_for('static', filename='images/logo.webp') }}" alt="Empresa Cliente" class="logo-img">
+            </div>
+            
+            {% if erro %}
+            <div class="erro-mensagem">
+                <i class="fas fa-exclamation-circle"></i>
+                <p>{{ erro }}</p>
+            </div>
+            {% endif %}
+            
+            <form method="post" action="/" class="login-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="input-group">
+                    <label for="cpf">
+                        <i class="fas fa-user"></i>
+                        Usuário
+                    </label>
+                    <input type="text" id="cpf" name="cpf" placeholder="Digite seu usuário" required>
+                    {% if form and form.cpf.errors %}
+                    <div class="erro-campo">
+                        {% for error in form.cpf.errors %}
+                        <small>{{ error }}</small>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                
+                <div class="input-group">
+                    <label for="senha">
+                        <i class="fas fa-lock"></i>
+                        Senha
+                    </label>
+                    <input type="password" id="senha" name="senha" placeholder="Digite sua senha" required>
+                    {% if form and form.senha.errors %}
+                    <div class="erro-campo">
+                        {% for error in form.senha.errors %}
+                        <small>{{ error }}</small>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                
+                <div class="button-group">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-sign-in-alt"></i>
+                        Entrar
+                    </button>
+                </div>
+            </form>
+            
+            <div class="footer-info">
+                <p class="copyright">&copy; 2025 Empresa Cliente - Todos os direitos reservados</p>
+            </div>
+        </div>
+    </div>
+    
+    <script nonce="{{ csp_nonce() }}">
+        // Formata o CPF enquanto digita
+        document.getElementById('cpf').addEventListener('input', function(e) {
+            let value = e.target.value.replace(/\D/g, '');
+            
+            if (value.length <= 11) {
+                // Formata o CPF no formato xxx.xxx.xxx-xx
+                value = value.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+                value = value.replace(/^(\d{3})(\d{3})(\d{3})$/, "$1.$2.$3");
+                value = value.replace(/^(\d{3})(\d{3})$/, "$1.$2");
+                
+                e.target.value = value;
+            }
+        });
+    </script>
+</body>
+</html> 

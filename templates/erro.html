@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Erro - Repositório de Arquivos</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <div class="erro-box">
+            <div class="erro-logo">
+                <img src="{{ url_for('static', filename='images/logo.webp') }}" alt="Empresa Cliente" class="logo-img">
+            </div>
+            <div class="erro-icon">
+                <i class="fas fa-exclamation-circle fa-5x"></i>
+            </div>
+            <h1>Ocorreu um Erro</h1>
+            <p class="erro-mensagem">{{ mensagem }}</p>
+            <div class="button-group">
+                <a href="{{ url_for('index') }}" class="btn btn-primary">
+                    <i class="fas fa-home"></i> Voltar à Página Inicial
+                </a>
+            </div>
+        </div>
+        
+        <div class="main-footer">
+            <p>&copy; 2025 Empresa Cliente - Todos os direitos reservados</p>
+        </div>
+    </div>
+</body>
+</html> 

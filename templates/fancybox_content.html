@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador - {{ file_path }}</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background-color: #333;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        .fancybox-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 15px;
+            background-color: #fff;
+            color: #212529;
+            flex-shrink: 0;
+        }
+        .fancybox-header .close-btn {
+            cursor: pointer;
+            font-size: 1.0em;
+            color: #007bff;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease-out;
+            display: inline-flex;
+            align-items: center;
+        }
+        .fancybox-header .close-btn:hover {
+            background-color: #e9ecef;
+            color: #0056b3;
+            transform: translateX(-3px);
+        }
+        .fancybox-header .file-title {
+            font-size: 1em;
+            font-weight: 500;
+            text-align: right;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .content-wrapper {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            overflow: hidden;
+            background-color: #fff;
+        }
+        img, video {
+            display: block;
+            height: 100%;
+            width: auto;
+            max-width: 100%;
+            object-fit: contain;
+            border-radius: 3px;
+        }
+        .message {
+            color: #fff;
+            font-family: sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <div class="fancybox-header">
+        <a href="javascript:void(0);" class="close-btn" onclick="console.log('[Fancybox Content] Close button clicked...'); if (parent && parent.Fancybox && typeof parent.Fancybox.close === 'function') { console.log('[Fancybox Content] Attempting parent.Fancybox.close()...'); parent.Fancybox.close(); } else { console.error('[Fancybox Content] parent.Fancybox.close() not available. Falling back to postMessage.'); parent.postMessage('closeFancybox', '*'); }" title="Voltar para a pasta anterior">
+            &larr; Voltar para a pasta
+        </a>
+        <span class="file-title" title="{{ file_path }}">{{ file_path.split('/').pop() }}</span>
+    </div>
+
+    <div class="content-wrapper">
+        {% if file_type == 'image' %}
+            <img src="{{ url_for('api_image', path=file_path) }}" alt="Imagem {{ file_path }}">
+        {% elif file_type == 'video' %}
+            <video controls autoplay muted playsinline>
+                <source src="{{ url_for('api_video', path=file_path) }}" type="video/mp4">
+                Seu navegador não suporta a tag de vídeo.
+            </video>
+        {% else %}
+            <p class="message">Visualização não disponível para este tipo de arquivo.</p>
+        {% endif %}
+    </div>
+</body>
+</html> 

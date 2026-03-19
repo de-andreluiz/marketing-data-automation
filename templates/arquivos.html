@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Repositório de Arquivos</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fancyapps/ui@5.0/dist/fancybox/fancybox.css" />
+    <script nonce="{{ csp_nonce() }}">
+        document.addEventListener('DOMContentLoaded', function() {
+            if (document.characterSet.toLowerCase() !== 'utf-8') {
+                console.warn('A página não está usando UTF-8:', document.characterSet);
+            }
+        });
+    </script>
+    <style>
+        .header-logo {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .header-logo .logo-img {
+            margin: 0;
+            max-height: 60px;
+            width: auto;
+        }
+
+        .main-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .user-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .header-title {
+            flex: 1;
+        }
+
+        .user-info-card {
+            text-align: right;
+            font-size: 0.95em;
+            color: #555;
+            margin: 0;
+            padding-top: 5px;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(240, 248, 255, 0.95));
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            font-size: 1.5em;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        .loading-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .loading-spinner {
+            animation: spin 1s linear infinite;
+            font-size: 2em;
+            color: #007bff;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .breadcrumb-item {
+            cursor: pointer;
+            color: #007bff;
+            text-decoration: none;
+            padding: 0 5px;
+            transition: all 0.2s ease-in-out;
+            border-radius: 4px;
+            display: inline-block;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .breadcrumb-item:hover {
+            text-decoration: underline;
+            background-color: rgba(0, 123, 255, 0.1);
+            transform: scale(1.05);
+        }
+
+        #current-path-display {
+            margin-bottom: 10px;
+            animation: slideInLeft 0.5s ease-in-out;
+        }
+
+        @keyframes slideInLeft {
+            0% {
+                opacity: 0;
+                transform: translateX(-30px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .text-danger {
+            color: #dc3545;
+            animation: shake 0.5s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 20%, 40%, 60%, 80% {
+                transform: translateX(0);
+            }
+            10%, 30%, 50%, 70%, 90% {
+                transform: translateX(-5px);
+            }
+        }
+
+        .table-updating, .grid-updating {
+            opacity: 0.7;
+        }
+
+        /* Estilos para o placeholder de vídeo */
+        .video-card .file-preview {
+            background-color: #0f2c69; /* Nova cor de fundo para o placeholder de vídeo */
+            display: flex; /* Para centralizar o ícone */
+            align-items: center;
+            justify-content: center;
+        }
+
+        .video-card .file-preview .file-icon {
+            color: white; /* Cor do ícone para bom contraste */
+            font-size: 3.5em; /* Tamanho do ícone ajustado */
+        }
+
+        /* Garante que a imagem da thumbnail (se carregada) cubra o fundo */
+        .video-card .file-preview img.loaded {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background-color: transparent; /* Evita que o fundo azul apareça por baixo se a imagem tiver transparência */
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="main-header">
+            <div class="header-logo">
+                <img src="{{ url_for('static', filename='images/logo.webp') }}" alt="Empresa Cliente" class="logo-img">
+            </div>
+            <div class="user-actions">
+                <a href="{{ url_for('logout') }}" class="btn btn-sair">
+                    <i class="fas fa-sign-out-alt"></i> Sair
+                </a>
+            </div>
+        </div>
+        
+        <div class="content">
+            <div class="card">
+                <div class="card-header">
+                    <div class="header-title">
+                        <h2>Repositório</h2>
+                        <div id="current-path-display" class="info-text">Caminho: </div>
+                        <p id="error-message-display" class="text-danger" style="display:none;"></p>
+                    </div>
+                    <p class="user-info-card">{{ saudacao }}, {{ usuario }}!</p>
+                </div>
+                
+                <div class="card-content view-grid" id="main-content">
+                    <div class="view-toggle">
+                        <span style="margin-right: 10px; font-weight: 500;">Visualização:</span>
+                        <button class="view-toggle-btn active" id="grid-view-btn">
+                            <i class="fas fa-th"></i> Cards
+                        </button>
+                        <button class="view-toggle-btn" id="list-view-btn">
+                            <i class="fas fa-list"></i> Lista
+                        </button>
+                    </div>
+
+                    <div class="files-grid" id="files-grid">
+                    </div>
+
+                    <table class="files-table" id="files-table">
+                        <thead>
+                            <tr>
+                                <th class="coluna-tipo"></th>
+                                <th class="coluna-nome">Nome</th>
+                                <th class="coluna-tamanho">Tamanho</th>
+                                <th class="coluna-data">Data</th>
+                                <th class="coluna-acoes">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="file-list-body">
+                        </tbody>
+                    </table>
+
+                    <div id="empty-state-container" style="display:none;">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">
+                                <i class="fas fa-folder-open"></i>
+                            </div>
+                            <div class="empty-state-content">
+                                <h3 class="empty-state-title" id="empty-state-title">Pasta Vazia</h3>
+                                <p class="empty-state-message" id="empty-state-message">Esta pasta não contém nenhum arquivo ou subpasta.</p>
+                                <div class="empty-state-actions" id="empty-state-actions">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="main-footer">
+            <p>&copy; 2025 Empresa Cliente - Todos os direitos reservados</p>
+        </div>
+    </div>
+
+    <div id="loading-indicator" class="loading-overlay" style="display:none;">
+        <div class="loading-content">
+            <i class="fas fa-spinner loading-spinner"></i>
+            <span>Carregando conteúdo...</span>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@fancyapps/ui@5.0/dist/fancybox/fancybox.umd.js"></script>
+    <script nonce="{{ csp_nonce() }}">
+        document.addEventListener('DOMContentLoaded', function() {
+            const fileListBody = document.getElementById('file-list-body');
+            const filesGrid = document.getElementById('files-grid');
+            const currentPathDisplayContainer = document.getElementById('current-path-display');
+            const errorMessageDisplay = document.getElementById('error-message-display');
+            const loadingIndicator = document.getElementById('loading-indicator');
+            const emptyStateContainer = document.getElementById('empty-state-container');
+            const mainContent = document.getElementById('main-content');
+
+            let initialPathFromServer = '{{ initial_path | default("") }}';
+            let currentView = 'grid';
+            let isLoading = false;
+
+            document.getElementById('grid-view-btn').addEventListener('click', function() {
+                console.log('Botão Grid clicado');
+                switchView('grid');
+            });
+            
+            document.getElementById('list-view-btn').addEventListener('click', function() {
+                console.log('Botão Lista clicado');
+                switchView('list');
+            });
+
+            function showLoading(show) {
+                if (show) {
+                    loadingIndicator.style.display = 'flex';
+                    mainContent.classList.add(currentView === 'grid' ? 'grid-updating' : 'table-updating');
+                } else {
+                    setTimeout(() => {
+                        loadingIndicator.style.display = 'none';
+                        mainContent.classList.remove('grid-updating', 'table-updating');
+                    }, 200);
+                }
+            }
+
+            function displayError(message) {
+                errorMessageDisplay.textContent = message;
+                errorMessageDisplay.style.display = message ? 'block' : 'none';
+                if (message) {
+                    errorMessageDisplay.style.animation = 'none';
+                    errorMessageDisplay.offsetHeight;
+                    errorMessageDisplay.style.animation = 'shake 0.5s ease-in-out';
+                }
+            }
+
+            function getFileCardClass(item) {
+                if (item.tipo === 'pasta') return 'folder-card';
+                
+                const ext = item.nome.toLowerCase().split('.').pop();
+                if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'tiff'].includes(ext)) return 'image-card';
+                if (ext === 'pdf') return 'pdf-card';
+                if (['doc', 'docx', 'txt', 'rtf', 'odt'].includes(ext)) return 'document-card';
+                if (['xls', 'xlsx', 'csv', 'ods'].includes(ext)) return 'excel-card';
+                if (['mp4', 'avi', 'mkv', 'mov', 'wmv', 'flv', 'webm', 'm4v'].includes(ext)) return 'video-card';
+                if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a'].includes(ext)) return 'audio-card';
+                if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'].includes(ext)) return 'archive-card';
+                return 'default-card';
+            }
+
+            function getFileIcon(item) {
+                if (item.tipo === 'pasta') return 'fas fa-folder';
+                
+                const ext = item.nome.toLowerCase().split('.').pop();
+                if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'tiff'].includes(ext)) return 'fas fa-image';
+                if (ext === 'pdf') return 'fas fa-file-pdf';
+                if (['doc', 'docx'].includes(ext)) return 'fas fa-file-word';
+                if (['xls', 'xlsx', 'csv'].includes(ext)) return 'fas fa-file-excel';
+                if (['ppt', 'pptx'].includes(ext)) return 'fas fa-file-powerpoint';
+                if (['txt', 'rtf'].includes(ext)) return 'fas fa-file-alt';
+                if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'].includes(ext)) return 'fas fa-file-archive';
+                if (['mp4', 'avi', 'mkv', 'mov', 'wmv', 'flv', 'webm', 'm4v'].includes(ext)) return 'fas fa-file-video';
+                if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a'].includes(ext)) return 'fas fa-file-audio';
+                if (['js', 'html', 'css', 'php', 'py', 'java', 'cpp', 'c', 'cs'].includes(ext)) return 'fas fa-file-code';
+                return 'fas fa-file';
+            }
+
+            function canPreviewImage(filename) {
+                const ext = filename.toLowerCase().split('.').pop();
+                return ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'].includes(ext);
+            }
+
+            function canPreviewVideoThumbnail(filename) {
+                const ext = filename.toLowerCase().split('.').pop();
+                return ['mp4', 'webm', 'mov', 'm4v', 'avi', 'mkv'].includes(ext);
+            }
+
+            function getFileExtension(filename) {
+                return filename.toLowerCase().split('.').pop() || '';
+            }
+
+            function createGridItem(item, index) {
+                console.log("Criando grid item para:", JSON.parse(JSON.stringify(item)));
+                const cardElement = document.createElement('div');
+                cardElement.className = `file-card ${getFileCardClass(item)}`;
+                cardElement.style.animationDelay = `${0.1 + (index * 0.05)}s`;
+
+                const previewElement = document.createElement('div');
+                previewElement.className = 'file-preview';
+
+                const infoElement = document.createElement('div');
+                infoElement.className = 'file-info';
+                const nameElement = document.createElement('div');
+                nameElement.className = 'file-name';
+                nameElement.textContent = item.nome;
+                nameElement.title = item.nome;
+                const detailsElement = document.createElement('div');
+                detailsElement.className = 'file-details';
+                detailsElement.innerHTML = `
+                    <span>${item.tamanho}</span>
+                    <span>${item.data}</span>
+                `;
+                infoElement.appendChild(nameElement);
+                infoElement.appendChild(detailsElement);
+
+                const actionsElement = document.createElement('div');
+                actionsElement.className = 'file-actions';
+                if (item.tipo === 'arquivo') {
+                    const downloadButtonHTML = `
+                        <button class="action-btn" title="Baixar">
+                            <i class="fas fa-download"></i>
+                        </button>
+                    `;
+                    actionsElement.innerHTML = downloadButtonHTML;
+                }
+
+                cardElement.appendChild(previewElement);
+                cardElement.appendChild(infoElement);
+                cardElement.appendChild(actionsElement);
+
+                function populatePreview(targetPreviewDiv, targetItem) {
+                    if (targetItem.tipo === 'arquivo' && canPreviewImage(targetItem.nome) && targetItem.thumbnail_url) {
+                        const img = document.createElement('img');
+                        img.loading = 'lazy';
+                        img.style.width = '100%';
+                        img.style.height = '100%';
+                        img.style.objectFit = 'cover';
+                        img.alt = targetItem.nome;
+                        
+                        loadImage(targetPreviewDiv, img, targetItem.thumbnail_url, targetItem, getFileIcon(targetItem));
+                        targetPreviewDiv.appendChild(img);
+                    } else if (targetItem.tipo === 'arquivo' && canPreviewImage(targetItem.nome)) {
+                        const img = document.createElement('img');
+                        const imagePath = targetItem.caminho_acao.replace('/files/', '');
+                        const imageUrl = `/api/image?path=${encodeURIComponent(imagePath)}`;
+                        
+                        targetPreviewDiv.classList.add('loading');
+                        img.src = imageUrl;
+                        img.alt = targetItem.nome;
+                        img.loading = 'lazy';
+                        img.style.width = '100%';
+                        img.style.height = '100%';
+                        img.style.objectFit = 'cover';
+                        
+                        img.onload = function() {
+                            targetPreviewDiv.classList.remove('loading', 'error');
+                            img.classList.add('loaded');
+                        };
+                        img.onerror = function() {
+                            targetPreviewDiv.classList.remove('loading');
+                            targetPreviewDiv.classList.add('error');
+                            img.classList.add('error');
+                            targetPreviewDiv.innerHTML = `<i class="${getFileIcon(targetItem)} file-icon"></i>`;
+                        };
+                        targetPreviewDiv.appendChild(img);
+                    } else if (targetItem.tipo === 'arquivo' && canPreviewVideoThumbnail(targetItem.nome)) {
+                        if (targetItem.thumbnail_url) {
+                            const img = document.createElement('img');
+                            img.loading = 'lazy';
+                            img.style.width = '100%';
+                            img.style.height = '100%';
+                            img.style.objectFit = 'cover';
+                            img.alt = `Thumbnail de ${targetItem.nome}`;
+                            
+                            loadVideoThumbnail(targetPreviewDiv, img, targetItem.thumbnail_url, targetItem, getFileIcon(targetItem));
+                            targetPreviewDiv.appendChild(img);
+
+                            const playOverlay = document.createElement('div');
+                            playOverlay.style.position = 'absolute';
+                            playOverlay.style.top = '50%';
+                            playOverlay.style.left = '50%';
+                            playOverlay.style.transform = 'translate(-50%, -50%)';
+                            playOverlay.style.color = 'white';
+                            playOverlay.style.fontSize = '2.5em';
+                            playOverlay.style.textShadow = '0 0 8px rgba(0,0,0,0.8)';
+                            playOverlay.style.pointerEvents = 'none';
+                            playOverlay.style.opacity = '0.7';
+                            playOverlay.innerHTML = '<i class="fas fa-play-circle"></i>';
+                            targetPreviewDiv.appendChild(playOverlay);
+                        } else {
+                            targetPreviewDiv.innerHTML = `<i class="${getFileIcon(targetItem)} file-icon"></i>`;
+                        }
+                    } else {
+                        targetPreviewDiv.innerHTML = `<i class="${getFileIcon(targetItem)} file-icon"></i>`;
+                    }
+
+                    if (targetItem.tipo === 'arquivo') {
+                        const ext = getFileExtension(targetItem.nome);
+                        if (ext) {
+                            const badge = document.createElement('div');
+                            badge.className = 'file-type-badge';
+                            badge.textContent = ext;
+                            targetPreviewDiv.appendChild(badge);
+                        }
+                    }
+                }
+
+                if (item.tipo === 'pasta') {
+                    populatePreview(previewElement, item);
+                    const downloadButton = actionsElement.querySelector('button');
+                    if (downloadButton) {
+                        downloadButton.addEventListener('click', function() { /* No-op ou lógica específica */ });
+                    }
+                    cardElement.onclick = function(e) {
+                        if (e.target.closest('.file-actions')) return;
+                        if (!isLoading) {
+                            loadDirectory(item.caminho_acao);
+                        }
+                    };
+                    return cardElement;
+                } else {
+                    let fancyboxPath = item.caminho_acao;
+                    if (fancyboxPath.startsWith('/files/')) {
+                        fancyboxPath = fancyboxPath.substring('/files/'.length);
+                    }
+                    if (fancyboxPath.startsWith('/')) {
+                        fancyboxPath = fancyboxPath.substring(1);
+                    }
+
+                    const anchor = document.createElement('a');
+                    anchor.href = "{{ url_for('file_content', subpath='') }}" + fancyboxPath;
+                    anchor.setAttribute('data-fancybox', 'grid-gallery');
+                    anchor.setAttribute('data-type', 'iframe');
+                    anchor.setAttribute('data-caption', item.nome);
+                    anchor.style.textDecoration = 'none';
+                    anchor.style.color = 'inherit';
+
+                    const cardClone = cardElement.cloneNode(true);
+                    
+                    const previewClone = cardClone.querySelector('.file-preview');
+                    const actionsClone = cardClone.querySelector('.file-actions');
+
+                    populatePreview(previewClone, item);
+
+                    const downloadButtonClone = actionsClone.querySelector('button');
+                    if (downloadButtonClone) {
+                        downloadButtonClone.addEventListener('click', function(e) {
+                            e.preventDefault(); 
+                            e.stopPropagation(); 
+                            window.open(item.caminho_acao, '_blank'); 
+                        });
+                    }
+                    
+                    anchor.appendChild(cardClone);
+                    return anchor;
+                }
+            }
+
+            function createTableRow(item, index) {
+                const row = fileListBody.insertRow();
+                row.style.animationDelay = `${0.1 + (index * 0.05)}s`;
+                
+                row.insertCell().innerHTML = `<i class="${getFileIcon(item)}"></i>`;
+                const nameCell = row.insertCell();
+                nameCell.className = 'coluna-nome';
+
+                if (item.tipo === 'pasta') {
+                    const link = document.createElement('a');
+                    link.href = '#';
+                    link.textContent = item.nome;
+                    link.className = 'folder-link';
+                    link.onclick = (e) => {
+                        e.preventDefault();
+                        if (!isLoading) {
+                            loadDirectory(item.caminho_acao);
+                        }
+                    };
+                    nameCell.appendChild(link);
+                } else {
+                    let fancyboxPath = item.caminho_acao;
+                    if (fancyboxPath.startsWith('/files/')) {
+                        fancyboxPath = fancyboxPath.substring('/files/'.length);
+                    }
+                    if (fancyboxPath.startsWith('/')) {
+                        fancyboxPath = fancyboxPath.substring(1);
+                    }
+
+                    const anchor = document.createElement('a');
+                    anchor.href = "{{ url_for('file_content', subpath='') }}" + fancyboxPath;
+                    anchor.setAttribute('data-fancybox', 'list-gallery');
+                    anchor.setAttribute('data-type', 'iframe');
+                    anchor.setAttribute('data-caption', item.nome);
+                    anchor.textContent = item.nome;
+                    anchor.style.textDecoration = 'underline';
+                    anchor.style.cursor = 'pointer';
+                    
+                    nameCell.appendChild(anchor);
+                }
+                row.insertCell().textContent = item.tamanho;
+                row.insertCell().textContent = item.data;
+                const actionsCell = row.insertCell();
+                actionsCell.className = 'coluna-acoes';
+
+                if (item.tipo === 'arquivo') {
+                    actionsCell.innerHTML = `<a href="${item.caminho_acao}" class="btn-download action-btn" title="Baixar Arquivo"><i class="fas fa-download"></i></a>`;
+                } else {
+                    actionsCell.textContent = '-';
+                }
+
+                return row;
+            }
+            
+            function updateBreadcrumbs(path) {
+                currentPathDisplayContainer.innerHTML = 'Caminho: ';
+                
+                let linkRaiz = document.createElement('span');
+                linkRaiz.className = 'breadcrumb-item';
+                linkRaiz.textContent = 'Raiz';
+                linkRaiz.dataset.path = '';
+                linkRaiz.onclick = () => {
+                    console.log('Clique no breadcrumb Raiz, navegando para:', '');
+                    if (!isLoading) {
+                        loadDirectory('');
+                    }
+                };
+                linkRaiz.addEventListener('click', (e) => {
+                    console.log('Event listener click ativado para Raiz');
+                    console.log('Element:', linkRaiz);
+                });
+                currentPathDisplayContainer.appendChild(linkRaiz);
+
+                if (path && path !== '/') {
+                    const parts = path.split('/').filter(p => p);
+                    let accumulatedPath = '';
+                    parts.forEach((part, index) => {
+                        currentPathDisplayContainer.appendChild(document.createTextNode(' / '));
+                        accumulatedPath = accumulatedPath ? `${accumulatedPath}/${part}` : part;
+                        
+                        let correctPath = accumulatedPath;
+                        
+                        let partLink = document.createElement('span');
+                        partLink.className = 'breadcrumb-item';
+                        partLink.textContent = part;
+                        partLink.dataset.path = correctPath;
+                        
+                        partLink.onclick = ((pathToNavigate) => {
+                            return () => {
+                                console.log('Clique no breadcrumb:', part, 'navegando para:', pathToNavigate);
+                                if (!isLoading) {
+                                    loadDirectory(pathToNavigate);
+                                }
+                            };
+                        })(correctPath);
+                        
+                        partLink.onmousedown = (e) => {
+                            console.log('Mousedown no breadcrumb:', part);
+                            e.preventDefault();
+                        };
+                        partLink.addEventListener('click', (e) => {
+                            console.log('Event listener click ativado para:', part);
+                            console.log('Element:', partLink);
+                            console.log('Dataset path:', partLink.dataset.path);
+                        });
+                        currentPathDisplayContainer.appendChild(partLink);
+                    });
+                }
+
+                currentPathDisplayContainer.style.animation = 'none';
+                currentPathDisplayContainer.offsetHeight;
+                currentPathDisplayContainer.style.animation = 'slideInLeft 0.5s ease-in-out';
+            }
+
+            async function loadDirectory(path) {
+                console.log('loadDirectory chamada com path:', path);
+                
+                if (isLoading) {
+                    console.log('loadDirectory já está executando, ignorando chamada');
+                    return;
+                }
+                
+                isLoading = true;
+                showLoading(true);
+                displayError(''); 
+                
+                try {
+                fileListBody.innerHTML = ''; 
+                filesGrid.innerHTML = '';
+                emptyStateContainer.style.display = 'none';
+                    
+                    while (fileListBody.firstChild) {
+                        fileListBody.removeChild(fileListBody.firstChild);
+                    }
+                    while (filesGrid.firstChild) {
+                        filesGrid.removeChild(filesGrid.firstChild);
+                    }
+                } catch (cleanupError) {
+                    console.warn('Erro na limpeza dos elementos:', cleanupError);
+                }
+
+                try {
+                    console.log('Fazendo requisição para:', `/api/browse_path?path=${encodeURIComponent(path)}`);
+                    const response = await fetch(`/api/browse_path?path=${encodeURIComponent(path)}`);
+                    console.log('Resposta recebida:', response.status, response.statusText);
+                    
+                    if (!response.ok) {
+                        let errorMsg = `Erro ao carregar diretório (${response.status})`;
+                        try {
+                            const errorData = await response.json();
+                            errorMsg = errorData.error || errorMsg;
+                        } catch(e) { /* ignore */ }
+                        throw new Error(errorMsg);
+                    }
+                    const data = await response.json();
+                    console.log('Dados recebidos:', data);
+
+                    if (data.error) {
+                        throw new Error(data.error);
+                    }
+                    
+                    updateBreadcrumbs(data.current_path || '');
+
+                    const hasRealItems = data.items && data.items.length > 0;
+
+                    if (data.parent_path !== null && data.parent_path !== undefined) {
+                        if (hasRealItems) {
+                        const parentCard = document.createElement('div');
+                        parentCard.className = 'file-card folder-card';
+                        parentCard.innerHTML = `
+                            <div class="file-preview">
+                                <i class="fas fa-level-up-alt file-icon"></i>
+                            </div>
+                            <div class="file-info">
+                                <div class="file-name">..</div>
+                                <div class="file-details">
+                                    <span>-</span>
+                                    <span>-</span>
+                                </div>
+                            </div>
+                        `;
+                            parentCard.onclick = () => {
+                                if (!isLoading) {
+                                    loadDirectory(data.parent_path);
+                                }
+                            };
+                        filesGrid.appendChild(parentCard);
+
+                        const parentRow = fileListBody.insertRow();
+                        parentRow.insertCell().innerHTML = '<i class="fas fa-folder text-warning"></i>';
+                        const parentNameCell = parentRow.insertCell();
+                        const parentLink = document.createElement('a');
+                        parentLink.href = '#';
+                        parentLink.textContent = '..';
+                        parentLink.className = 'folder-link';
+                        parentLink.onclick = (e) => {
+                            e.preventDefault();
+                                if (!isLoading) {
+                            loadDirectory(data.parent_path);
+                                }
+                        };
+                        parentNameCell.appendChild(parentLink);
+                        parentRow.insertCell().textContent = '-';
+                        parentRow.insertCell().textContent = '-';
+                        parentRow.insertCell().textContent = '-';
+                        }
+                    }
+
+                    if (data.items && data.items.length > 0) {
+                        data.items.forEach((item, index) => {
+                            const gridItem = createGridItem(item, index);
+                            filesGrid.appendChild(gridItem);
+
+                            createTableRow(item, index);
+                        });
+                    }
+                    
+                    console.log('Verificação de conteúdo real (items):');
+                    console.log('data.items:', data.items);
+                    console.log('data.items.length:', data.items ? data.items.length : 'N/A');
+                    console.log('hasRealItems:', hasRealItems);
+
+                    if (!hasRealItems) {
+                        console.log('Pasta vazia detectada (sem items)! Chamando updateEmptyState...');
+                        updateEmptyState(data.current_path, (data.parent_path !== null && data.parent_path !== undefined));
+                        emptyStateContainer.style.display = 'block';
+                        console.log('Empty state container exibido');
+                    } else {
+                        console.log('Pasta tem conteúdo (items), ocultando empty state');
+                        emptyStateContainer.style.display = 'none';
+                    }
+
+                    return data;
+
+                } catch (error) {
+                    console.error('Erro ao carregar diretório:', error);
+                    displayError(error.message || 'Ocorreu um erro desconhecido ao carregar o conteúdo.');
+                    throw error;
+                } finally {
+                    isLoading = false;
+                    showLoading(false);
+                }
+            }
+
+            window.switchView = function(view) {
+                console.log('switchView chamada com:', view);
+                console.log('currentView antes:', currentView);
+                
+                currentView = view;
+                
+                const oldClassName = mainContent.className;
+                mainContent.className = `card-content view-${view}`;
+                console.log('Classe alterada de:', oldClassName, 'para:', mainContent.className);
+                
+                const gridBtn = document.getElementById('grid-view-btn');
+                const listBtn = document.getElementById('list-view-btn');
+                
+                gridBtn.classList.toggle('active', view === 'grid');
+                listBtn.classList.toggle('active', view === 'list');
+                
+                console.log('Botão grid ativo:', gridBtn.classList.contains('active'));
+                console.log('Botão list ativo:', listBtn.classList.contains('active'));
+                
+                const filesGrid = document.getElementById('files-grid');
+                const filesTable = document.getElementById('files-table');
+                
+                console.log('Grid display:', window.getComputedStyle(filesGrid).display);
+                console.log('Table display:', window.getComputedStyle(filesTable).display);
+                
+                localStorage.setItem('preferredView', view);
+                console.log('Preferência salva:', view);
+            };
+
+            window.downloadFile = function(url) {
+                window.open(url, '_blank');
+            };
+
+            function preloadVisibleImages() {
+                const imageCards = document.querySelectorAll('.file-card.image-card');
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            const img = entry.target.querySelector('.file-preview img');
+                            if (img && !img.classList.contains('loaded') && !img.classList.contains('error')) {
+                                const event = new Event('load');
+                                img.dispatchEvent(event);
+                            }
+                        }
+                    });
+                }, {
+                    rootMargin: '50px'
+                });
+
+                imageCards.forEach(card => {
+                    observer.observe(card);
+                });
+            }
+
+            const savedView = localStorage.getItem('preferredView') || 'grid';
+            switchView(savedView);
+
+            loadDirectory(initialPathFromServer).then(() => {
+                setTimeout(preloadVisibleImages, 500);
+            });
+
+            currentPathDisplayContainer.addEventListener('click', function(e) {
+                if (e.target.classList.contains('breadcrumb-item')) {
+                    console.log('Event delegation - clique no breadcrumb:', e.target.textContent);
+                    const path = e.target.dataset.path;
+                    console.log('Path do dataset:', path);
+                    if (path !== undefined && !isLoading) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        loadDirectory(path);
+                    } else if (isLoading) {
+                        console.log('Navegação ignorada - loadDirectory já está executando');
+                    }
+                }
+            });
+
+            function updateEmptyState(currentPath, parentExists) {
+                console.log('updateEmptyState chamada!');
+                console.log('currentPath:', currentPath);
+                console.log('parentExists:', parentExists);
+                
+                const title = document.getElementById('empty-state-title');
+                const message = document.getElementById('empty-state-message');
+                const actions = document.getElementById('empty-state-actions');
+                const icon = document.querySelector('.empty-state-icon i');
+                
+                console.log('Elementos encontrados:', {title, message, actions, icon});
+                
+                actions.innerHTML = '';
+                
+                if (!currentPath || currentPath === '') {
+                    console.log('Configurando para raiz vazia');
+                    title.textContent = 'Repositório Vazio';
+                    message.textContent = 'Este repositório ainda não possui nenhuma pasta ou arquivo. Entre em contato com o administrador se isso não for esperado.';
+                    icon.className = 'fas fa-folder-plus';
+                    
+                    const tipRaiz = document.createElement('div');
+                    tipRaiz.className = 'empty-state-tip';
+                    tipRaiz.innerHTML = `
+                        <i class="fas fa-info-circle"></i>
+                        Este é o diretório raiz do repositório. Arquivos organizados aparecerão aqui.
+                    `;
+                    actions.appendChild(tipRaiz);
+                } else {
+                    console.log('Configurando para subpasta vazia');
+                    const folderName = currentPath.split('/').pop();
+                    title.textContent = `Pasta "${folderName}" está vazia`;
+                    message.textContent = 'Esta pasta não contém nenhum arquivo ou subpasta no momento.';
+                    icon.className = 'fas fa-folder-open';
+                    
+                    if (parentExists) {
+                        const parentPath = currentPath.split('/').slice(0, -1).join('/');
+                        const btnVoltar = document.createElement('button');
+                        btnVoltar.className = 'empty-state-btn';
+                        btnVoltar.innerHTML = '<i class="fas fa-arrow-left"></i> Voltar à pasta anterior';
+                        btnVoltar.addEventListener('click', () => goToParent(parentPath));
+                        actions.appendChild(btnVoltar);
+                        
+                        const btnRaizSub = document.createElement('button');
+                        btnRaizSub.className = 'empty-state-btn secondary';
+                        btnRaizSub.innerHTML = '<i class="fas fa-home"></i> Ir para raiz';
+                        btnRaizSub.addEventListener('click', goToRoot);
+                        actions.appendChild(btnRaizSub);
+                    } else {
+                        const btnRaiz = document.createElement('button');
+                        btnRaiz.className = 'empty-state-btn secondary';
+                        btnRaiz.innerHTML = '<i class="fas fa-home"></i> Voltar à raiz';
+                        btnRaiz.addEventListener('click', goToRoot);
+                        actions.appendChild(btnRaiz);
+                    }
+                    
+                    const tipDiv = document.createElement('div');
+                    tipDiv.className = 'empty-state-tip';
+                    tipDiv.innerHTML = `
+                        <i class="fas fa-lightbulb"></i>
+                        Use os links do caminho acima para navegar rapidamente para outras pastas.
+                    `;
+                    actions.appendChild(tipDiv);
+                }
+                
+                console.log('Empty state atualizado!');
+            }
+            
+            window.goToParent = function(parentPath) {
+                console.log('goToParent chamada com path:', parentPath, 'isLoading:', isLoading);
+                if (!isLoading) {
+                    loadDirectory(parentPath);
+                }
+            };
+            
+            window.goToRoot = function() {
+                console.log('goToRoot chamada. isLoading:', isLoading);
+                if (!isLoading) {
+                    loadDirectory('');
+                }
+            };
+
+            console.log('[Main Page] Setting up message event listener for Fancybox...');
+            // Listener para fechar o FancyBox a partir do iframe
+            window.addEventListener('message', function(event) {
+                console.log('[Main Page] Message received. Data:', event.data, 'Origin:', event.origin);
+                console.log('[Main Page] Current Fancybox object:', typeof Fancybox, Fancybox);
+                // Opcional: Adicionar verificação de origem por segurança se o app for para produção externa
+                // if (event.origin !== window.location.origin) { 
+                //     console.warn('Mensagem recebida de origem inesperada:', event.origin);
+                //     return;
+                // }
+                
+                if (event.data === 'closeFancybox') {
+                    if (typeof Fancybox !== 'undefined' && Fancybox && typeof Fancybox.close === 'function') {
+                        console.log('[Main Page] Fancybox object and close method found, calling Fancybox.close()...');
+                        try {
+                            Fancybox.close();
+                            console.log('[Main Page] Fancybox.close() executed.');
+                        } catch (e) {
+                            console.error('[Main Page] Error calling Fancybox.close():', e);
+                        }
+                    } else {
+                        console.error('[Main Page] Fancybox object or close method is undefined/not a function. Fancybox:', Fancybox);
+                    }
+                }
+            });
+
+            function loadImage(previewDiv, imgElement, src, item, iconClass) {
+                let retryCount = 0;
+                const maxRetries = 2;
+                
+                const doLoad = (currentSrc, isRetry = false) => {
+                    previewDiv.classList.add('loading');
+                    previewDiv.classList.remove('error');
+                    imgElement.classList.remove('loaded', 'error');
+                    imgElement.src = currentSrc;
+                    
+                    imgElement.onload = function() {
+                        console.log(`Imagem carregada com sucesso: ${currentSrc}`);
+                        previewDiv.classList.remove('loading', 'error');
+                        imgElement.classList.add('loaded');
+                        imgElement.classList.remove('error');
+                    };
+                    
+                    imgElement.onerror = function() {
+                        console.warn(`Falha ao carregar imagem: ${currentSrc}`);
+                        previewDiv.classList.remove('loading');
+                        
+                        if (!isRetry && retryCount < maxRetries) {
+                            retryCount++;
+                            setTimeout(() => {
+                                console.log(`Tentativa ${retryCount} de recarregar: ${currentSrc}`);
+                                doLoad(currentSrc, true);
+                            }, 1000 * retryCount);
+                        } else {
+                            if (currentSrc === item.thumbnail_url && item.caminho_acao && canPreviewImage(item.nome)) {
+                                const imagePath = item.caminho_acao.replace('/files/', '');
+                                const originalImageUrl = `/api/image?path=${encodeURIComponent(imagePath)}`;
+                                console.log(`Fallback para imagem original: ${originalImageUrl}`);
+                                retryCount = 0; 
+                                doLoad(originalImageUrl, true);
+                            } else {
+                                console.log(`Fallback final para ícone: ${item.nome}`);
+                                previewDiv.classList.add('error');
+                                imgElement.classList.add('error');
+                                previewDiv.innerHTML = `<i class="${iconClass} file-icon"></i>`;
+                            }
+                        }
+                    };
+                };
+                doLoad(src);
+            }
+
+            function loadVideoThumbnail(previewDiv, imgElement, src, item, iconClass) {
+                let retryCount = 0;
+                const maxRetries = 1;
+                
+                const doLoad = (currentSrc, isRetry = false) => {
+                    previewDiv.classList.add('loading');
+                    previewDiv.classList.remove('error');
+                    imgElement.classList.remove('loaded', 'error');
+                    imgElement.src = currentSrc;
+                    
+                    imgElement.onload = function() {
+                        console.log(`Thumbnail de vídeo carregada com sucesso: ${currentSrc}`);
+                        previewDiv.classList.remove('loading', 'error');
+                        imgElement.classList.add('loaded');
+                        imgElement.classList.remove('error');
+                    };
+                    
+                    imgElement.onerror = function() {
+                        console.warn(`Falha ao carregar thumbnail de vídeo: ${currentSrc}`);
+                        previewDiv.classList.remove('loading');
+                        if (!isRetry && retryCount < maxRetries) {
+                            retryCount++;
+                            setTimeout(() => {
+                                console.log(`Tentativa ${retryCount} de recarregar thumbnail de vídeo: ${currentSrc}`);
+                                doLoad(currentSrc, true);
+                            }, 1000 * retryCount);
+                        } else {
+                            previewDiv.classList.add('error');
+                            imgElement.classList.add('error');
+                            previewDiv.innerHTML = `<i class="${iconClass} file-icon"></i>`;
+                        }
+                    };
+                };
+                doLoad(src);
+            }
+        });
+    </script>
+</body>
+</html> 
