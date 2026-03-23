@@ -37,7 +37,7 @@ class DatabaseManager:
                     app_logger.error("db_manager.connect: Variáveis de ambiente do banco de dados não configuradas completamente. Verifique DB_SERVER, DB_NAME, DB_USERNAME, DB_PASSWORD.")
                     return
 
-                app_logger.info(f"db_manager.connect: Conectando com DB_SERVER: {server}, DB_NAME: {database}, DB_USERNAME: {username}, Driver: {driver}")
+                app_logger.info(f"db_manager.connect: Iniciando conexão com banco usando driver {driver}.")
                 
                 connection_string = f'DRIVER={driver};SERVER={server};DATABASE={database};UID={username};PWD={password};TrustServerCertificate=yes;MARS_Connection=yes;'
                 
@@ -172,7 +172,7 @@ class DatabaseManager:
 
     def verify_password(self, provided_password, stored_password):
         """Verifica se a senha fornecida corresponde à senha armazenada (hash)"""
-        app_logger.debug(f"db_manager.verify_password: Verificando senha. Fornecida (primeiros 3): {provided_password[:3]}***, Armazenada (tipo): {type(stored_password)}, Armazenada (valor): {str(stored_password)[:30]}...")
+        app_logger.debug(f"db_manager.verify_password: Verificando senha. Tipo armazenado: {type(stored_password)}")
         try:
             if isinstance(stored_password, str):
                 app_logger.debug("db_manager.verify_password: Senha armazenada é string.")
@@ -199,7 +199,7 @@ class DatabaseManager:
                 app_logger.error(f"db_manager.verify_password: Tipo de senha armazenada inesperado: {type(stored_password)}")
                 return False
             
-            app_logger.debug(f"db_manager.verify_password: Tentando bcrypt.checkpw com senha fornecida e hash bytes: {stored_password_bytes}")
+            app_logger.debug("db_manager.verify_password: Executando bcrypt.checkpw.")
             check_result = bcrypt.checkpw(provided_password.encode('utf-8'), stored_password_bytes)
             app_logger.info(f"db_manager.verify_password: Resultado de bcrypt.checkpw: {check_result}")
             return check_result

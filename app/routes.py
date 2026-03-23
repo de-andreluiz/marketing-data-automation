@@ -64,7 +64,7 @@ def login():
         
         cpf_numeros = re.sub(r'[^0-9]', '', cpf_formatado)
         
-        app_logger.info(f"Tentativa de login - CPF Formatado: {cpf_formatado}, CPF Apenas Números: {cpf_numeros} - Senha Fornecida (primeiros 3 chars): {senha[:3]}***")
+        app_logger.info(f"Tentativa de login para usuário: {cpf_numeros}")
         app_logger.debug(f"Tentativa de login - CPF Apenas Números para consulta: {cpf_numeros}")
         
         # Usar o db_manager diretamente
