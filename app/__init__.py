@@ -1,12 +1,16 @@
 # Pacote da aplicação Flask para visualização de repositório
 # Este arquivo define a pasta app como um pacote Python
 
+import mimetypes
 from flask import Flask
 from flask_login import LoginManager
 from flask_wtf.csrf import CSRFProtect
 from flask_talisman import Talisman
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+
+# Garante o mimetype correto para .webp (algumas instalações Python não o reconhecem)
+mimetypes.add_type('image/webp', '.webp')
 
 # Inicialização das instâncias necessárias
 app = Flask(__name__, template_folder='../templates', static_folder='../static')

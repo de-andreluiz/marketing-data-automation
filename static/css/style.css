@@ -357,6 +357,14 @@ body {
     text-align: center;
 }
 
+.list-thumb {
+    width: 28px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: 4px;
+    vertical-align: middle;
+}
+
 .coluna-nome {
     max-width: 400px;
     word-break: break-all;

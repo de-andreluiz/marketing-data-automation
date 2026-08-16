@@ -1,6 +1,6 @@
 import os
 import bcrypt
-import pyodbc
+import psycopg2
 import re
 from dotenv import load_dotenv
 from app.secure_logging import app_logger
@@ -24,29 +24,32 @@ class DatabaseManager:
         self.connect()
 
     def connect(self):
-        """Estabelece conexão com o banco de dados SQL Server"""
+        """Estabelece conexão com o banco de dados PostgreSQL"""
         with self._lock:
             try:
-                server = os.environ.get('DB_SERVER')
+                host = os.environ.get('DB_HOST')
+                port = os.environ.get('DB_PORT', '5432')
                 database = os.environ.get('DB_NAME')
                 username = os.environ.get('DB_USERNAME')
                 password = os.environ.get('DB_PASSWORD')
-                driver = os.environ.get('DB_DRIVER', '{ODBC Driver 17 for SQL Server}')
-                
-                if not all([server, database, username, password, driver]):
-                    app_logger.error("db_manager.connect: Variáveis de ambiente do banco de dados não configuradas completamente. Verifique DB_SERVER, DB_NAME, DB_USERNAME, DB_PASSWORD.")
+
+                if not all([host, database, username, password]):
+                    app_logger.error("db_manager.connect: Variáveis de ambiente do banco de dados não configuradas completamente. Verifique DB_HOST, DB_NAME, DB_USERNAME, DB_PASSWORD.")
                     return
 
-                app_logger.info(f"db_manager.connect: Iniciando conexão com banco usando driver {driver}.")
-                
-                connection_string = f'DRIVER={driver};SERVER={server};DATABASE={database};UID={username};PWD={password};TrustServerCertificate=yes;MARS_Connection=yes;'
-                
-                self._connection = pyodbc.connect(connection_string)
+                app_logger.info(f"db_manager.connect: Iniciando conexão com banco PostgreSQL em {host}:{port}/{database}.")
+
+                self._connection = psycopg2.connect(
+                    host=host,
+                    port=port,
+                    dbname=database,
+                    user=username,
+                    password=password,
+                )
                 self._connection.autocommit = True
-                app_logger.info("db_manager.connect: Conexão com o banco de dados SQL Server estabelecida com SUCESSO (autocommit=True).")
-            except pyodbc.Error as ex:
-                sqlstate = ex.args[0]
-                app_logger.error(f"db_manager.connect: ERRO de PyODBC ao conectar ao banco de dados: SQLSTATE-{sqlstate} - {ex}")
+                app_logger.info("db_manager.connect: Conexão com o banco de dados PostgreSQL estabelecida com SUCESSO (autocommit=True).")
+            except psycopg2.Error as ex:
+                app_logger.error(f"db_manager.connect: ERRO de psycopg2 ao conectar ao banco de dados: {ex}")
             except Exception as e:
                 app_logger.error(f"db_manager.connect: ERRO GERAL ao conectar ao banco de dados: {str(e)}")
 
@@ -91,12 +94,11 @@ class DatabaseManager:
                 app_logger.warning(f"db_manager.login: Usuário '{cpf}' não encontrado")
                 return None
                 
-            # Verificar se a senha está correta diretamente
-            if user_data['senha'] == senha:
+            if self.verify_password(senha, user_data['senha']):
                 app_logger.info(f"db_manager.login: Autenticação bem-sucedida para usuário '{cpf}'")
                 return user_data
             else:
-                app_logger.warning(f"db_manager.login: Senha incorreta para usuário '{cpf}'")
+                app_logger.warning(f"db_manager.login: Senha incorreta ou não criptografada para usuário '{cpf}'")
                 return None
         except Exception as e:
             app_logger.error(f"db_manager.login: ERRO ao autenticar usuário '{cpf}': {str(e)}")
@@ -133,7 +135,7 @@ class DatabaseManager:
                 app_logger.error("db_manager.get_user_by_cpf: Não foi possível obter um cursor para o banco de dados.")
                 return None
             
-            query = "SELECT USUARIO, USUARIO, SENHA, RA_NOME FROM tableUsers WHERE TRIM(USUARIO) = ?"
+            query = "SELECT usuario, usuario, senha, ra_nome FROM tableusers WHERE TRIM(usuario) = %s"
             app_logger.info(f"db_manager.get_user_by_cpf: Executando consulta: {query} com CPF: '{cpf}'")
             cursor.execute(query, (cpf,))
             row = cursor.fetchone()
@@ -162,46 +164,41 @@ class DatabaseManager:
             else:
                 app_logger.warning(f"db_manager.get_user_by_cpf: Usuário NÃO encontrado no BD para CPF '{cpf}'.")
                 return None
-        except pyodbc.Error as ex:
-            sqlstate = ex.args[0]
-            app_logger.error(f"db_manager.get_user_by_cpf: ERRO de PyODBC ao buscar usuário: SQLSTATE-{sqlstate} - {ex}")
+        except psycopg2.Error as ex:
+            app_logger.error(f"db_manager.get_user_by_cpf: ERRO de psycopg2 ao buscar usuário: {ex}")
             return None
         except Exception as e:
             app_logger.error(f"db_manager.get_user_by_cpf: ERRO GERAL ao buscar usuário no BD: {str(e)}")
             return None
 
     def verify_password(self, provided_password, stored_password):
-        """Verifica se a senha fornecida corresponde à senha armazenada (hash)"""
-        app_logger.debug(f"db_manager.verify_password: Verificando senha. Tipo armazenado: {type(stored_password)}")
+        """
+        Verifica se a senha fornecida corresponde ao hash bcrypt armazenado.
+
+        Por segurança, o acesso é NEGADO se a senha armazenada não for um hash
+        bcrypt reconhecível ($2a$/$2b$/$2x$/$2y$) — nunca comparamos senha em
+        texto puro. Isso evita autenticação silenciosa caso o banco contenha
+        (ou volte a conter, por erro de migração/importação) senhas não
+        criptografadas.
+        """
         try:
-            if isinstance(stored_password, str):
-                app_logger.debug("db_manager.verify_password: Senha armazenada é string.")
-                if not stored_password.startswith('$2b$'):
-                    app_logger.warning("db_manager.verify_password: Senha armazenada não é hash bcrypt. Comparando diretamente.")
-                    match = (provided_password == stored_password)
-                    app_logger.info(f"db_manager.verify_password: Comparação direta resultado: {match}")
-                    return match
-                stored_password_bytes = stored_password.encode('utf-8')
-                app_logger.debug("db_manager.verify_password: Senha armazenada (string hash) convertida para bytes.")
-            elif isinstance(stored_password, bytes):
-                app_logger.debug("db_manager.verify_password: Senha armazenada já é bytes.")
+            if isinstance(stored_password, bytes):
                 stored_password_bytes = stored_password
-                if not stored_password_bytes.startswith(b'$2b$'):
-                    app_logger.warning("db_manager.verify_password: Senha armazenada (bytes) não parece ser hash bcrypt. Tentando decodificar e comparar.")
-                    try:
-                        match = (provided_password == stored_password_bytes.decode('utf-8'))
-                        app_logger.info(f"db_manager.verify_password: Comparação direta (bytes decodificados) resultado: {match}")
-                        return match
-                    except UnicodeDecodeError:
-                        app_logger.error("db_manager.verify_password: Erro ao decodificar senha em bytes para comparação direta.")
-                        return False
+            elif isinstance(stored_password, str):
+                stored_password_bytes = stored_password.encode('utf-8')
             else:
                 app_logger.error(f"db_manager.verify_password: Tipo de senha armazenada inesperado: {type(stored_password)}")
                 return False
-            
-            app_logger.debug("db_manager.verify_password: Executando bcrypt.checkpw.")
+
+            if not re.match(rb'^\$2[abxy]\$', stored_password_bytes):
+                app_logger.error(
+                    "db_manager.verify_password: BLOQUEADO — a senha armazenada não é um hash bcrypt válido. "
+                    "Acesso negado por segurança (nenhuma senha em texto puro é aceita)."
+                )
+                return False
+
             check_result = bcrypt.checkpw(provided_password.encode('utf-8'), stored_password_bytes)
-            app_logger.info(f"db_manager.verify_password: Resultado de bcrypt.checkpw: {check_result}")
+            app_logger.debug(f"db_manager.verify_password: Resultado de bcrypt.checkpw: {check_result}")
             return check_result
         except Exception as e:
             app_logger.error(f"db_manager.verify_password: ERRO ao verificar senha: {str(e)}")

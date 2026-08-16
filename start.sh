@@ -28,46 +28,12 @@ if [ ! -d /app/app ]; then
     exit 1
 fi
 
-# Otimização de sistema de arquivos para cache
-echo "Otimizando sistema de arquivos para cache..."
-if mount | grep -q "/app/thumbnail_cache"; then
-    echo "Cache montado em tmpfs... configurando..."
-    # Configurar filesystem para performance
-    echo 2048 > /proc/sys/vm/dirty_writeback_centisecs
-    echo 60 > /proc/sys/vm/dirty_ratio
-    echo 20 > /proc/sys/vm/dirty_background_ratio
-fi
-
-# Montar compartilhamento SMB
-echo "Montando compartilhamento SMB..."
-if [ -z "$SMB_SERVER" ] || [ -z "$SMB_SHARE" ]; then
-    echo "ERRO: Variáveis de ambiente SMB_SERVER ou SMB_SHARE não definidas!"
-    exit 1
-fi
-
-SMB_MOUNT_OPTIONS="username=$SMB_USERNAME,password=$SMB_PASSWORD,domain=$SMB_DOMAIN,iocharset=utf8,file_mode=0777,dir_mode=0777"
-
-# Criar ponto de montagem se não existir
+# Verificar diretório do repositório de arquivos (montado via volume local em dev)
+echo "Verificando diretório do repositório de arquivos..."
 if [ ! -d /mnt/repositorio ]; then
-    mkdir -p /mnt/repositorio
-fi
-
-# Tentar montar o compartilhamento SMB
-echo "Tentando montar $SMB_SERVER/$SMB_SHARE em /mnt/repositorio..."
-mount -t cifs //$SMB_SERVER/$SMB_SHARE /mnt/repositorio -o $SMB_MOUNT_OPTIONS
-
-# Verificar se a montagem foi bem-sucedida
-if [ $? -ne 0 ]; then
-    echo "ERRO: Falha ao montar compartilhamento SMB!"
+    echo "ERRO: /mnt/repositorio não encontrado! Verifique o volume montado no docker-compose.yml."
     exit 1
 fi
-
-echo "Compartilhamento montado com sucesso em /mnt/repositorio"
-
-# Pre-caching de arquivos comuns
-echo "Pré-carregando arquivos comuns..."
-find /mnt/repositorio -type f -name "*.jpg" -o -name "*.jpeg" -o -name "*.png" -mtime -1 | head -n 50 > /tmp/files_to_cache.txt
-cat /tmp/files_to_cache.txt | xargs -n1 cat > /dev/null 2>&1 &
 
 # Iniciar aplicação
 echo "Iniciando aplicação Flask..."

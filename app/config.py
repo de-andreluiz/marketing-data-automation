@@ -6,6 +6,23 @@ load_dotenv()
 # Configurações de diretórios e arquivos
 REPO_DIR = '/mnt/repositorio'
 VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mov', '.m4v', '.avi', '.mkv', '.flv', '.wmv'}
+IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
+AUDIO_EXTENSIONS = {'.mp3'}
+PDF_EXTENSIONS = {'.pdf'}
+
+# Mimetype real de cada container de vídeo, usado na tag <source> do player
+# (o navegador rejeita a reprodução se o type declarado não bater com o formato real)
+VIDEO_MIMETYPES = {
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+    '.avi': 'video/x-msvideo',
+    '.mkv': 'video/x-matroska',
+    '.flv': 'video/x-flv',
+    '.wmv': 'video/x-ms-wmv',
+}
+
 THUMBNAIL_CACHE_DIR = '/app/thumbnail_cache'  # Diretório mais permanente dentro do container
 
 # Configurações de thumbnails
@@ -32,17 +49,25 @@ RATE_LIMITS = {
 }
 
 def get_csp_config():
-    """Retorna a configuração do Content Security Policy - TEMPORARIAMENTE MUITO PERMISSIVA PARA TESTE"""
+    """
+    Retorna a configuração do Content Security Policy.
+
+    Restrita à própria origem por padrão, com exceções pontuais só para os
+    recursos externos que a aplicação realmente carrega (Font Awesome via
+    cdnjs, Fancybox via jsdelivr). 'unsafe-inline' em script/style ainda é
+    necessário porque a aplicação usa <script>/<style> inline nos templates;
+    'unsafe-eval' e o curinga '*' foram removidos por não serem usados.
+    """
     return {
-        'default-src': ["*", "'unsafe-inline'", "'unsafe-eval'", 'data:', 'blob:'],
-        # 'img-src': ["*", 'data:'],
-        # 'style-src': ["*", "'unsafe-inline'"],
-        # 'font-src': ["*", 'data:'],
-        # 'script-src': ["*", "'unsafe-inline'", "'unsafe-eval'"], 
-        # 'media-src': ["*", 'blob:', 'data:'],
-        # 'worker-src': ["*", 'blob:'],
-        # 'frame-src': ["*"],
-        # 'connect-src': ["*"]
+        'default-src': ["'self'"],
+        'script-src': ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+        'style-src': ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net"],
+        'font-src': ["'self'", "https://cdnjs.cloudflare.com"],
+        'img-src': ["'self'", "data:"],
+        'media-src': ["'self'"],
+        'connect-src': ["'self'"],
+        'frame-src': ["'self'"],
+        'object-src': ["'none'"],
     }
 
 def get_feature_policy():
@@ -63,12 +88,12 @@ def configure_app(app):
     app.config['JSON_AS_ASCII'] = False
     app.config['PRESERVE_CONTEXT_ON_EXCEPTION'] = False
     
-    # Configurações de segurança de cookies
-    app.config['SESSION_COOKIE_SECURE'] = True
-    app.config['SESSION_COOKIE_HTTPONLY'] = True
-    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-    
     # Configuração de ambiente
     app.config['ENV'] = os.environ.get('FLASK_ENV', 'production')
+
+    # Configurações de segurança de cookies
+    app.config['SESSION_COOKIE_SECURE'] = app.config['ENV'] != 'development'
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
     
     return app 

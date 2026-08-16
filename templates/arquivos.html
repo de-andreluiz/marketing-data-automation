@@ -512,7 +512,20 @@
                 const row = fileListBody.insertRow();
                 row.style.animationDelay = `${0.1 + (index * 0.05)}s`;
                 
-                row.insertCell().innerHTML = `<i class="${getFileIcon(item)}"></i>`;
+                const typeCell = row.insertCell();
+                if (item.tipo === 'arquivo' && item.thumbnail_url) {
+                    const thumbImg = document.createElement('img');
+                    thumbImg.src = item.thumbnail_url;
+                    thumbImg.alt = '';
+                    thumbImg.loading = 'lazy';
+                    thumbImg.className = 'list-thumb';
+                    thumbImg.onerror = function() {
+                        typeCell.innerHTML = `<i class="${getFileIcon(item)}"></i>`;
+                    };
+                    typeCell.appendChild(thumbImg);
+                } else {
+                    typeCell.innerHTML = `<i class="${getFileIcon(item)}"></i>`;
+                }
                 const nameCell = row.insertCell();
                 nameCell.className = 'coluna-nome';
 
@@ -554,7 +567,12 @@
                 actionsCell.className = 'coluna-acoes';
 
                 if (item.tipo === 'arquivo') {
-                    actionsCell.innerHTML = `<a href="${item.caminho_acao}" class="btn-download action-btn" title="Baixar Arquivo"><i class="fas fa-download"></i></a>`;
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = item.caminho_acao;
+                    downloadLink.className = 'btn-download action-btn';
+                    downloadLink.title = 'Baixar Arquivo';
+                    downloadLink.innerHTML = '<i class="fas fa-download"></i>';
+                    actionsCell.appendChild(downloadLink);
                 } else {
                     actionsCell.textContent = '-';
                 }

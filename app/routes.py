@@ -6,12 +6,12 @@ from flask import render_template, abort, send_file, request, redirect, url_for,
 from flask_login import login_user, logout_user, login_required, current_user
 import threading
 
-from app.config import REPO_DIR, VIDEO_EXTENSIONS
+from app.config import REPO_DIR, VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, AUDIO_EXTENSIONS, PDF_EXTENSIONS, VIDEO_MIMETYPES
 from app.user_model import User
 from app.forms import LoginForm, validate_path
 from app.file_security import is_safe_path, safe_send_file, get_safe_file_path
 from app.utils import get_size_format, get_modified_time, fix_windows_filename, remove_surrogates
-from app.thumbnail_manager import generate_video_thumbnail, generate_image_thumbnail, pregenerate_thumbnails_for_directory
+from app.thumbnail_manager import generate_video_thumbnail, generate_image_thumbnail, pregenerate_thumbnails_for_directory, is_video_playable_in_browser
 from app.secure_logging import app_logger, security_logger, access_logger
 from app.db_manager import get_db_manager
 
@@ -21,30 +21,95 @@ DIR_CACHE = {}
 DIR_CACHE_TIMEOUT = 300  # 5 minutos em segundos
 DIR_CACHE_LOCK = threading.Lock()
 
+def _get_file_content_context(subpath):
+    """Monta o contexto (tipo, vizinhos, URLs) usado pela página/JSON de visualização de arquivo."""
+    safe_path = get_safe_file_path(REPO_DIR, subpath)
+    if not safe_path or not os.path.isfile(safe_path) or not is_safe_path(REPO_DIR, safe_path):
+        app_logger.error(f"FancyBox: Caminho inválido ou não é arquivo: {subpath}")
+        abort(404)
+
+    _, ext = os.path.splitext(subpath)
+    ext_lower = ext.lower()
+
+    file_type = "other"
+    video_mimetype = None
+    video_supported = True
+    if ext_lower in VIDEO_EXTENSIONS:
+        file_type = "video"
+        video_mimetype = VIDEO_MIMETYPES.get(ext_lower, 'video/mp4')
+        video_supported = is_video_playable_in_browser(safe_path)
+    elif ext_lower in IMAGE_EXTENSIONS:
+        file_type = "image"
+    elif ext_lower in PDF_EXTENSIONS:
+        file_type = "pdf"
+    elif ext_lower in AUDIO_EXTENSIONS:
+        file_type = "audio"
+
+    # Calcula pasta pai, e arquivo anterior/próximo (mesma ordem exibida na grade)
+    subpath_normalizado = subpath.replace('\\', '/').strip('/')
+    parent_dir = os.path.dirname(subpath_normalizado)
+    safe_parent_dir = get_safe_file_path(REPO_DIR, parent_dir) if parent_dir else REPO_DIR
+
+    prev_path = None
+    next_path = None
+    if safe_parent_dir and os.path.isdir(safe_parent_dir):
+        irmaos = sorted(
+            (n for n in os.listdir(safe_parent_dir) if os.path.isfile(os.path.join(safe_parent_dir, n))),
+            key=lambda n: n.lower()
+        )
+        nome_atual = os.path.basename(subpath_normalizado)
+        if nome_atual in irmaos:
+            idx = irmaos.index(nome_atual)
+            if idx > 0:
+                prev_path = (parent_dir + '/' + irmaos[idx - 1]) if parent_dir else irmaos[idx - 1]
+            if idx < len(irmaos) - 1:
+                next_path = (parent_dir + '/' + irmaos[idx + 1]) if parent_dir else irmaos[idx + 1]
+
+    back_url = url_for('files_with_path', subpath=parent_dir) if parent_dir else url_for('files')
+
+    return {
+        'file_path': subpath,
+        'file_type': file_type,
+        'video_mimetype': video_mimetype,
+        'video_supported': video_supported,
+        'parent_dir': parent_dir,
+        'prev_path': prev_path,
+        'next_path': next_path,
+        'back_url': back_url,
+    }
+
+
 @login_required
 def file_content(subpath):
     """Rota para servir o conteúdo de um arquivo para o FancyBox."""
     try:
-        safe_path = get_safe_file_path(REPO_DIR, subpath)
-        if not safe_path or not os.path.isfile(safe_path) or not is_safe_path(REPO_DIR, safe_path):
-            app_logger.error(f"FancyBox: Caminho inválido ou não é arquivo: {subpath}")
-            abort(404)
+        ctx = _get_file_content_context(subpath)
 
-        _, ext = os.path.splitext(subpath)
-        ext_lower = ext.lower()
+        if request.args.get('format') == 'json':
+            media_url = None
+            if ctx['file_type'] == 'image':
+                media_url = url_for('api_image', path=ctx['file_path'])
+            elif ctx['file_type'] == 'video':
+                media_url = url_for('api_video', path=ctx['file_path'])
+            elif ctx['file_type'] == 'pdf':
+                media_url = url_for('api_pdf', path=ctx['file_path'])
+            elif ctx['file_type'] == 'audio':
+                media_url = url_for('api_audio', path=ctx['file_path'])
 
-        file_type = "other"
-        if ext_lower in VIDEO_EXTENSIONS:
-            file_type = "video"
-        elif ext_lower in ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp']:
-            file_type = "image"
+            return jsonify({
+                'file_name': ctx['file_path'].split('/')[-1],
+                'file_type': ctx['file_type'],
+                'video_mimetype': ctx['video_mimetype'],
+                'video_supported': ctx['video_supported'],
+                'media_url': media_url,
+                'download_url': url_for('files_with_path', subpath=ctx['file_path']),
+                'page_url': url_for('file_content', subpath=ctx['file_path']),
+                'prev_url': url_for('file_content', subpath=ctx['prev_path']) if ctx['prev_path'] else None,
+                'next_url': url_for('file_content', subpath=ctx['next_path']) if ctx['next_path'] else None,
+                'back_url': ctx['back_url'],
+            })
 
-        # Para vídeos e imagens, o FancyBox pode usar diretamente a URL da API
-        # se for mais simples, ou podemos passar o caminho para o template
-        # e o template decide como carregar.
-        # Por enquanto, vamos passar o caminho e o tipo.
-
-        return render_template('fancybox_content.html', file_path=subpath, file_type=file_type, REPO_DIR=REPO_DIR)
+        return render_template('fancybox_content.html', REPO_DIR=REPO_DIR, **ctx)
 
     except Exception as e:
         app_logger.error(f"Erro ao servir conteúdo para FancyBox ({subpath}): {str(e)}")
@@ -327,19 +392,11 @@ def api_video():
             return jsonify({"error": "Arquivo não encontrado ou acesso negado"}), 404
 
         access_logger.info(f"Streaming de vídeo solicitado: Usuário '{current_user.cpf if current_user else 'N/A'}' acessando '{file_path_relative}'")
-        
-        # Determinar o mimetype de forma mais robusta
-        mimetype, _ = mimetypes.guess_type(full_file_path)
-        if not mimetype:
-            # Fallback genérico se não conseguir adivinhar
-            if file_path_relative.lower().endswith('.mp4'):
-                mimetype = 'video/mp4'
-            elif file_path_relative.lower().endswith('.webm'):
-                mimetype = 'video/webm'
-            elif file_path_relative.lower().endswith('.ogv'): # Exemplo de outro tipo comum
-                mimetype = 'video/ogg'
-            else:
-                mimetype = 'application/octet-stream' # Último recurso
+
+        # Usa o mapa de mimetypes reais por extensão (mimetypes.guess_type não conhece
+        # todos os formatos, ex: .mkv, e isso faz o navegador rejeitar a reprodução)
+        ext_lower = os.path.splitext(file_path_relative)[1].lower()
+        mimetype = VIDEO_MIMETYPES.get(ext_lower, 'video/mp4')
         app_logger.info(f"API Vídeo: Servindo '{file_path_relative}' com mimetype '{mimetype}'")
 
         response = safe_send_file(
@@ -392,6 +449,69 @@ def api_image():
     except Exception as e:
         app_logger.error(f"Erro ao servir imagem original {subpath}: {str(e)}")
         return "Erro interno", 500
+
+def api_pdf():
+    """API para servir PDFs para visualização embutida (sem forçar download)"""
+    try:
+        subpath = request.args.get('path', '')
+
+        if not subpath:
+            return "Caminho não especificado", 400
+
+        validate_path(subpath)
+        file_path = get_safe_file_path(REPO_DIR, subpath)
+
+        if not file_path or not os.path.exists(file_path) or not is_safe_path(REPO_DIR, file_path):
+            app_logger.warning(f"PDF: Arquivo não encontrado ou inseguro: {subpath}")
+            return "Arquivo não encontrado", 404
+
+        if not os.path.isfile(file_path):
+            return "Caminho não é um arquivo", 400
+
+        ext = subpath.lower().split('.')[-1] if '.' in subpath else ''
+        if ext != 'pdf':
+            app_logger.warning(f"PDF: Arquivo não é um PDF: {subpath}")
+            return "Arquivo não é um PDF", 400
+
+        response = safe_send_file(repo_dir=REPO_DIR, relative_path=subpath, as_attachment=False, mimetype='application/pdf')
+        response.headers['Cache-Control'] = 'public, max-age=3600'
+        return response
+
+    except Exception as e:
+        app_logger.error(f"Erro ao servir PDF {subpath}: {str(e)}")
+        return "Erro interno", 500
+
+def api_audio():
+    """API para servir áudio (mp3) com suporte a Range para seek"""
+    file_path_relative = request.args.get('path')
+    if not file_path_relative:
+        return jsonify({"error": "Parâmetro 'path' ausente"}), 400
+
+    try:
+        full_file_path = get_safe_file_path(REPO_DIR, file_path_relative)
+
+        if not full_file_path or not os.path.isfile(full_file_path):
+            app_logger.error(f"API Áudio: Arquivo não encontrado ou caminho inválido: {file_path_relative}")
+            return jsonify({"error": "Arquivo não encontrado ou acesso negado"}), 404
+
+        ext = file_path_relative.lower().split('.')[-1] if '.' in file_path_relative else ''
+        if ext != 'mp3':
+            return jsonify({"error": "Arquivo não é um áudio suportado"}), 400
+
+        access_logger.info(f"Streaming de áudio solicitado: Usuário '{current_user.cpf if current_user else 'N/A'}' acessando '{file_path_relative}'")
+
+        response = safe_send_file(
+            repo_dir=REPO_DIR,
+            relative_path=file_path_relative,
+            as_attachment=False,
+            mimetype='audio/mpeg'
+        )
+        response.headers['Accept-Ranges'] = 'bytes'
+        return response
+
+    except Exception as e:
+        app_logger.error(f"API Áudio: Erro ao servir áudio '{file_path_relative}': {str(e)}")
+        return jsonify({"error": "Erro interno ao processar o áudio"}), 500
 
 def api_thumbnail():
     """API para gerar e servir miniaturas"""
@@ -476,6 +596,8 @@ def register_routes(app, login_manager, limiter):
     app.add_url_rule('/api/browse_path', 'api_browse_path', login_required(api_browse_path))
     app.add_url_rule('/api/video', 'api_video', login_required(api_video))
     app.add_url_rule('/api/image', 'api_image', login_required(api_image))
+    app.add_url_rule('/api/pdf', 'api_pdf', login_required(api_pdf))
+    app.add_url_rule('/api/audio', 'api_audio', login_required(api_audio))
     app.add_url_rule('/api/thumbnail', 'api_thumbnail', login_required(api_thumbnail))
     app.add_url_rule('/favicon.ico', 'favicon', favicon)
     app.add_url_rule('/healthz', 'healthz', healthz)
@@ -488,6 +610,8 @@ def register_routes(app, login_manager, limiter):
     limiter.limit(RATE_LIMITS['api_browse'])(app.view_functions['api_browse_path'])
     limiter.limit(RATE_LIMITS['api_video'])(app.view_functions['api_video'])
     limiter.limit(RATE_LIMITS['api_image'])(app.view_functions['api_image'])
+    limiter.limit(RATE_LIMITS['api_image'])(app.view_functions['api_pdf'])
+    limiter.limit(RATE_LIMITS['api_video'])(app.view_functions['api_audio'])
     limiter.limit(RATE_LIMITS['api_thumbnail'])(app.view_functions['api_thumbnail'])
     limiter.exempt(app.view_functions['favicon'])
     limiter.exempt(app.view_functions['healthz'])

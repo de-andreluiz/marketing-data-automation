@@ -1,4 +1,5 @@
 import os
+import json
 import hashlib
 import shutil
 import subprocess
@@ -7,7 +8,7 @@ import time
 from flask import send_file, abort, request
 from app.secure_logging import app_logger
 from app.file_security import safe_send_file
-from app.config import (THUMBNAIL_CACHE_DIR, THUMBNAIL_SIZE, 
+from app.config import (THUMBNAIL_CACHE_DIR, THUMBNAIL_SIZE,
                         THUMBNAIL_QUALITY, THUMBNAIL_CACHE_DAYS,
                         PREGENERATE_THUMBNAILS)
 
@@ -17,9 +18,53 @@ MEMORY_CACHE = {}
 MEMORY_CACHE_SIZE = 100  # Número máximo de thumbnails em cache de memória
 MEMORY_CACHE_LOCK = threading.Lock()
 
+# Codecs que os navegadores conseguem decodificar nativamente na tag <video>
+BROWSER_VIDEO_CODECS = {'h264', 'vp8', 'vp9', 'av1'}
+BROWSER_AUDIO_CODECS = {'aac', 'mp3', 'opus', 'vorbis'}
+
+# Cache em memória do resultado da checagem de compatibilidade (path -> bool)
+VIDEO_COMPAT_CACHE = {}
+VIDEO_COMPAT_CACHE_LOCK = threading.Lock()
+
 def is_ffmpeg_available():
     """Verifica se o ffmpeg está disponível no PATH."""
     return shutil.which('ffmpeg') is not None
+
+def is_video_playable_in_browser(file_path):
+    """
+    Verifica via ffprobe se os codecs de vídeo/áudio do arquivo são suportados
+    nativamente pelo <video> do navegador. Em caso de dúvida (ffprobe ausente
+    ou falha na análise), assume que é reproduzível para não bloquear o player.
+    """
+    cache_key = f"{file_path}:{os.path.getmtime(file_path) if os.path.exists(file_path) else 0}"
+    with VIDEO_COMPAT_CACHE_LOCK:
+        if cache_key in VIDEO_COMPAT_CACHE:
+            return VIDEO_COMPAT_CACHE[cache_key]
+
+    resultado = True
+    if shutil.which('ffprobe'):
+        try:
+            cmd = [
+                'ffprobe', '-v', 'error', '-print_format', 'json',
+                '-show_entries', 'stream=codec_type,codec_name', file_path
+            ]
+            process = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=10)
+            if process.returncode == 0 and process.stdout:
+                streams = json.loads(process.stdout).get('streams', [])
+                video_codecs = [s['codec_name'] for s in streams if s.get('codec_type') == 'video']
+                audio_codecs = [s['codec_name'] for s in streams if s.get('codec_type') == 'audio']
+
+                video_ok = all(c in BROWSER_VIDEO_CODECS for c in video_codecs) if video_codecs else False
+                audio_ok = all(c in BROWSER_AUDIO_CODECS for c in audio_codecs) if audio_codecs else True
+                resultado = video_ok and audio_ok
+        except (subprocess.TimeoutExpired, json.JSONDecodeError, KeyError) as e:
+            app_logger.warning(f"is_video_playable_in_browser: falha ao checar codecs de '{file_path}': {str(e)}")
+        except Exception as e:
+            app_logger.error(f"is_video_playable_in_browser: erro inesperado ao checar '{file_path}': {str(e)}")
+
+    with VIDEO_COMPAT_CACHE_LOCK:
+        VIDEO_COMPAT_CACHE[cache_key] = resultado
+    return resultado
 
 def get_cached_thumbnail_path(file_path, file_ext=None):
     """Gera o caminho para o thumbnail em cache baseado no caminho do arquivo."""
